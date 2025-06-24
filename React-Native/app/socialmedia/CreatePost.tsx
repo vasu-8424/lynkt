@@ -1,4 +1,3 @@
-
 import {
   View,
   Text,
@@ -20,6 +19,47 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { supabase } from "../../lib/Superbase";
 import { Picker } from '@react-native-picker/picker';
+import * as FileSystem from 'expo-file-system';
+
+const SUPABASE_URL = 'https://dxhsmurbnfhkohqmmwuo.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR4aHNtdXJibmZoa29ocW1td3VvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDA0MTA0NDYsImV4cCI6MjA1NTk4NjQ0Nn0.v_HnkWlnj64OVnzQMuxxPweM02soVZUr1qZNBSQrjuw';
+
+// Helper function for proper Supabase Storage upload
+async function uploadToSupabaseStorage(uri, bucket, path, contentType) {
+  try {
+    // Read the file as base64
+    const base64 = await FileSystem.readAsStringAsync(uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+
+    // Upload using Supabase Storage
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .upload(path, decode(base64), {
+        contentType: contentType,
+        upsert: false
+      });
+
+    if (error) {
+      throw error;
+    }
+
+    return data;
+  } catch (error) {
+    console.error('Upload error:', error);
+    throw error;
+  }
+}
+
+// Helper function to decode base64
+function decode(base64) {
+  const binaryString = atob(base64);
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
+}
 
 export default function CreatePost() {
   const router = useRouter();
@@ -129,75 +169,54 @@ export default function CreatePost() {
       // Upload media files if any
       const mediaUrls = [];
       for (const media of mediaFiles) {
-        const fileExt = media.uri.split('.').pop();
-        const fileName = `${Math.random()}.${fileExt}`;
+        const fileExt = media.uri.split('.').pop() || 'jpg';
+        const fileName = `${user.id}_${Date.now()}.${fileExt}`;
         const filePath = `${user.id}/${fileName}`;
+        const contentType = media.type === 'image' ? `image/${fileExt}` : 'application/octet-stream';
 
-        // Fetch the file as a blob (works for both images and files)
-        const response = await fetch(media.uri);
-        const fileBlob = await response.blob();
-
-        const { error: uploadError } = await supabase.storage
-          .from('post-media')
-          .upload(filePath, fileBlob, {
-            contentType: media.type === 'image' ? 'image/jpeg' : 'application/octet-stream',
-            upsert: false,
-          });
-
-        if (uploadError) throw uploadError;
-        mediaUrls.push(filePath);
+        try {
+          // Upload to Supabase Storage
+          await uploadToSupabaseStorage(media.uri, 'post-images', filePath, contentType);
+          
+          // Get the public URL
+          const { data: urlData } = supabase.storage
+            .from('post-images')
+            .getPublicUrl(filePath);
+          
+          mediaUrls.push(urlData.publicUrl);
+          console.log('Uploaded image URL:', urlData.publicUrl);
+        } catch (err) {
+          console.error('Upload error:', err);
+          throw err;
+        }
       }
 
       // Create post in database
-      /* const { error: postError } = await supabase
-        .from('posts')
-        .insert({
-          user_id: user.id,
-          title: postData.title,
-          content: postData.content,
-          hashtags: postData.hashtags.split(' ').filter(tag => tag.startsWith('#')),
-          media_urls: mediaUrls,
-          is_public: postData.isPublic,
-          shared_groups: postData.selectedGroups,
-          shared_community: postData.selectedCommunity,
-        });
-
-      if (postError) {
-        console.error('Error creating post:', postError);
-        Alert.alert("Error", "Failed to create post. Please try again.");
-      }; */
       const payload = {
-  user_id: user.id,
-  user_name: user.user_metadata?.full_name || 'Unknown',
-  user_role: user.user_metadata?.role || 'Member',
-  user_avatar: user.user_metadata?.avatar_url || '',
-  title: postData.title,
-  content: postData.content,
-  hashtags: postData.hashtags.split(' ').filter(tag => tag.startsWith('#')),
-  media_urls: mediaUrls,
-  visibility: postData.isPublic ? 'public' : 'private',
-  shared_groups: postData.selectedGroups || [],
-  shared_community: postData.selectedCommunity || null,
-};
+        user_id: user.id,
+        user_name: user.user_metadata?.full_name || 'Unknown',
+        user_role: user.user_metadata?.role || 'Member',
+        user_avatar: user.user_metadata?.avatar_url || '',
+        title: postData.title,
+        content: postData.content,
+        hashtags: postData.hashtags.split(' ').filter(tag => tag.startsWith('#')),
+        media_urls: mediaUrls,
+        visibility: postData.isPublic ? 'public' : 'private',
+        shared_groups: postData.selectedGroups || [],
+        shared_community: postData.selectedCommunity || null,
+      };
 
-console.log('Payload being inserted:', payload);
-
-const { error: postError } = await supabase.from('posts').insert(payload);
-if (postError) {
-  console.error('Post insert error:', postError.message);
-  Alert.alert("Error", postError.message);
-}
-
+      const { error: postError } = await supabase.from('posts').insert(payload);
+      if (postError) {
+        console.error('Post insert error:', postError.message);
+        Alert.alert("Error", postError.message);
+      }
 
       Alert.alert("Success", "Post published successfully!");
       // Reset form
       setPostData({ title: "", content: "", hashtags: "", isPublic: true, selectedGroups: [], selectedCommunity: null });
       setMediaFiles([]);
       router.replace('/(screens)/SocialMediaDashboard'); // Navigate to dashboard
-      // Optionally, refresh posts
-         
-
-      
     } catch (error) {
       console.error('Error publishing post:', error);
       Alert.alert("Error", "Failed to publish post. Please try again.");

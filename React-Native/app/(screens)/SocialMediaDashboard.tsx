@@ -1,5 +1,5 @@
 import React,{useState,useEffect} from "react";
-import { View, Text, StyleSheet, TouchableOpacity,Pressable,ScrollView,RefreshControl,FlatList,Modal,Image } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity,Pressable,ScrollView,RefreshControl,FlatList, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,46 +20,11 @@ export default function SocialMediaDashboard ()  {
     const [error, setError] = useState<string | null>(null);
     const [posts,setPosts]=useState<any[]>([]);
     const [loading, setLoading] = useState(true)
-    const [selectedPost, setSelectedPost] = useState<PostCardProps | null>(null);
-const [modalVisible, setModalVisible] = useState(false);
-interface PostModalProps {
-  post: PostCardProps;
-  visible: boolean;
-  onClose: () => void;
-}
-interface PostCardProps {
-  postId: string;
-  userId: string;
-  user: {
-    name: string;
-    role: string;
-    avatar: string;
-    time: string;
-  };
-  content: string;
-  images: string[];
-  stats: {
-    likes: number;
-    comments: number;
-    shares: number;
-    saves: number;
-  };
-}
       const handleRefresh = async () => {
     setRefreshing(true);
     // await loadAllData();
-    const { data, error } = await supabase
-    .from('posts')
-    .select('*') // or your specific fields
-    .order('created_at', { ascending: false });
-
-  if (!error) setPosts(data);
-    
     setRefreshing(false);
   };
-
- 
-
 
   const postData = [
   {
@@ -147,23 +112,15 @@ interface PostCardProps {
   },
 ];
 
-useEffect(() => {
-  if (!modalVisible && selectedPost !== null) {
-    fetchPosts(); // Refresh posts
-    setSelectedPost(null); // Clear selected post to prevent stale data
-  }
-}, [modalVisible]);
 
-
- 
+  useEffect(() => {
     const fetchPosts = async () => {
       setLoading(true)
 
       const { data, error } = await supabase
-        .from('posts')
-        .select('*')
-        .order('created_at', { ascending: false })
-
+        .from('profiles')
+        .select('id, name, profilePicture, occupation')
+        .limit(20);
       if (error) {
         console.error('Error fetching posts:', error.message)
         setLoading(false)
@@ -193,10 +150,8 @@ useEffect(() => {
       setLoading(false)
     }
 
-  useEffect(() => {
-  fetchPosts();
-}, []);
-
+    fetchPosts()
+  }, [])
 
   // Helper to convert ISO time to "time ago"
   const timeSince = (createdAt: string): string => {
@@ -210,7 +165,8 @@ useEffect(() => {
     return `${days}d ago`
   }
 
-
+  // Add this before the return statement to define 'people' if not already defined
+  const people: any[] = [];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -240,23 +196,21 @@ useEffect(() => {
                     <CategoryNavigation />
 
                   {/* create post */}
-                <View>
-                      <Text style={styles.heading}>Share to your network</Text>
-                  <View style={styles.containerCreate}>
-      <Text style={styles.promptText}>What's on your mind?</Text>
-      
-
-      
-      <TouchableOpacity onPress={() => router.replace("/socialmedia/CreatePost")}>
-        <LinearGradient
-          colors={["#00B4DB", "#0083B0"]}
-          style={styles.button}
-        >
-            <PencilLine size={18} color="#fff" style={{ marginRight: 6 }} />
-          <Text style={styles.buttonText}>Create Post</Text>
-        </LinearGradient>
-      </TouchableOpacity>
-    </View>
+                <View style={{ marginTop: 16, marginBottom: 16 }}>
+                  <Text style={{ fontSize: 20, fontWeight: 'bold', color: Colors.PRIMARY, marginBottom: 8 }}>Share to your network</Text>
+                  <View style={[styles.containerCreate, { marginBottom: 16, backgroundColor: '#f9f9f9', borderWidth: 1, borderColor: '#e0e0e0' }]}> 
+                    <Text style={[styles.promptText, { marginBottom: 10 }]}>What's on your mind?</Text>
+                    <TouchableOpacity onPress={() => router.replace("/socialmedia/CreatePost")}> 
+                      <LinearGradient
+                        colors={["#00B4DB", "#0083B0"]}
+                        style={styles.button}
+                      >
+                        <PencilLine size={18} color="#fff" style={{ marginRight: 6 }} />
+                        <Text style={styles.buttonText}>Create Post</Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={{ height: 1, backgroundColor: '#eee', marginVertical: 8 }} />
                 </View>
                   {/* trending topics */}
                  
@@ -286,14 +240,37 @@ useEffect(() => {
                               )}
                             </View>
 
+                            {/* Suggested People Section */}
+                            {people.length > 0 && (
+                              <View style={{ marginBottom: 20 }}>
+                                <Text style={styles.heading}>Suggested People</Text>
+                                <FlatList
+                                  data={people}
+                                  horizontal
+                                  keyExtractor={item => item.id}
+                                  showsHorizontalScrollIndicator={false}
+                                  contentContainerStyle={{ paddingVertical: 8, gap: 12 }}
+                                  renderItem={({ item }) => (
+                                    <View style={{ alignItems: 'center', marginRight: 16, backgroundColor: '#f7f7f7', borderRadius: 10, padding: 10, minWidth: 120 }}>
+                                      <Image
+                                        source={item.profilePicture ? { uri: item.profilePicture } : require('../../assets/images/default.png')}
+                                        style={{ width: 48, height: 48, borderRadius: 24, marginBottom: 6 }}
+                                      />
+                                      <Text style={{ fontWeight: 'bold', fontSize: 14 }}>{item.name}</Text>
+                                      <Text style={{ fontSize: 12, color: '#666', marginBottom: 6 }}>{item.occupation || ''}</Text>
+                                      <TouchableOpacity style={{ backgroundColor: Colors.PRIMARY, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 4 }}>
+                                        <Text style={{ color: '#fff', fontSize: 13 }}>Follow</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  )}
+                                />
+                              </View>
+                            )}
+
                             {/* user posts */}
                             {loading?(<Text style={styles.heading}>Loading posts...</Text>):(
                               posts.map((item) => (
-                              <TouchableOpacity key={item.postId}  onPress={() => {
-    setSelectedPost(item); // send entire post object
-    setModalVisible(true);
-  }}>
-                                <PostCard
+                              <PostCard
                               postId={item.postId}
           
           userId={item.userId}
@@ -301,17 +278,9 @@ useEffect(() => {
           content={item.content}
           images={item.images}
           stats={item.stats}
-        />
-                              </TouchableOpacity>))
+        />))
 
                             )}
-                            {selectedPost && (
-  <ViewPostModal
-    modalVisible={modalVisible}
-    setModalVisible={setModalVisible}
-    selectedPost={selectedPost}
-  />
-)}
                             
                             
                   </>
