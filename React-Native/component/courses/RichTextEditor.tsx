@@ -1,6 +1,5 @@
-import React, { useRef, useCallback, useState } from 'react';
+import React, { useRef, useCallback, useState, useEffect } from 'react';
 import { StyleSheet, View, Platform, TextInput, ScrollView, TouchableOpacity } from 'react-native';
-import { RichEditor, RichToolbar, actions } from 'react-native-pell-rich-editor';
 import { Bold, Italic, List, Underline, AlignLeft, AlignCenter, AlignRight } from 'lucide-react-native';
 
 interface RichTextEditorProps {
@@ -12,7 +11,6 @@ const RichTextEditorComponent: React.FC<RichTextEditorProps> = ({
   initialContent, 
   onContentChange 
 }) => {
-  const editorRef = useRef<RichEditor>(null);
   const [isBold, setIsBold] = useState(false);
   const [isItalic, setIsItalic] = useState(false);
   const [isUnderline, setIsUnderline] = useState(false);
@@ -26,104 +24,12 @@ const RichTextEditorComponent: React.FC<RichTextEditorProps> = ({
     onContentChange(newText);
   }, [onContentChange]);
 
-  // Format text for Android
-  const formatText = (type: 'bold' | 'italic' | 'underline' | 'bullet' | 'align') => {
-    let currentText = text;
-    let formattedText = '';
-
-    switch (type) {
-      case 'bold':
-        setIsBold(!isBold);
-        formattedText = isBold ? 
-          currentText.replace(/\*\*(.*?)\*\*/g, '$1') : 
-          `**${currentText}**`;
-        break;
-      case 'italic':
-        setIsItalic(!isItalic);
-        formattedText = isItalic ? 
-          currentText.replace(/\*(.*?)\*/g, '$1') : 
-          `*${currentText}*`;
-        break;
-      case 'underline':
-        setIsUnderline(!isUnderline);
-        formattedText = isUnderline ? 
-          currentText.replace(/__(.*?)__/g, '$1') : 
-          `__${currentText}__`;
-        break;
-      case 'bullet':
-        setIsBulletList(!isBulletList);
-        formattedText = isBulletList ? 
-          currentText.replace(/^\s*[-•]\s*/gm, '') : 
-          currentText.split('\n').map(line => `• ${line}`).join('\n');
-        break;
-      case 'align':
-        const alignments = ['left', 'center', 'right'];
-        const currentIndex = alignments.indexOf(alignment);
-        const nextIndex = (currentIndex + 1) % alignments.length;
-        const newAlignment = alignments[nextIndex] as 'left' | 'center' | 'right';
-        setAlignment(newAlignment);
-        formattedText = currentText;
-        break;
-    }
-
-    handleChange(formattedText);
-  };
-
-  // For Android, we'll use a custom toolbar with formatting options
-  if (Platform.OS === 'android') {
+  // For web and other platforms, just use a simple text input
+  if (Platform.OS === 'web' || Platform.OS === 'android') {
     return (
       <View style={styles.container}>
-        <View style={styles.toolbar}>
-          <View style={styles.toolbarRow}>
-            <TouchableOpacity 
-              style={[styles.toolbarButton, isBold && styles.toolbarButtonActive]}
-              onPress={() => formatText('bold')}
-            >
-              <Bold size={14} color={isBold ? '#2563eb' : '#4b5563'} />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.toolbarButton, isItalic && styles.toolbarButtonActive]}
-              onPress={() => formatText('italic')}
-            >
-              <Italic size={14} color={isItalic ? '#2563eb' : '#4b5563'} />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.toolbarButton, isUnderline && styles.toolbarButtonActive]}
-              onPress={() => formatText('underline')}
-            >
-              <Underline size={14} color={isUnderline ? '#2563eb' : '#4b5563'} />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.toolbarButton, isBulletList && styles.toolbarButtonActive]}
-              onPress={() => formatText('bullet')}
-            >
-              <List size={14} color={isBulletList ? '#2563eb' : '#4b5563'} />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.toolbarButton, alignment === 'left' && styles.toolbarButtonActive]}
-              onPress={() => formatText('align')}
-            >
-              <AlignLeft size={14} color={alignment === 'left' ? '#2563eb' : '#4b5563'} />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.toolbarButton, alignment === 'center' && styles.toolbarButtonActive]}
-              onPress={() => formatText('align')}
-            >
-              <AlignCenter size={14} color={alignment === 'center' ? '#2563eb' : '#4b5563'} />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.toolbarButton, alignment === 'right' && styles.toolbarButtonActive]}
-              onPress={() => formatText('align')}
-            >
-              <AlignRight size={14} color={alignment === 'right' ? '#2563eb' : '#4b5563'} />
-            </TouchableOpacity>
-          </View>
-        </View>
         <TextInput
-          style={[
-            styles.androidInput,
-            { textAlign: alignment }
-          ]}
+          style={styles.androidInput}
           multiline
           value={text}
           onChangeText={handleChange}
@@ -134,7 +40,64 @@ const RichTextEditorComponent: React.FC<RichTextEditorProps> = ({
     );
   }
 
-  // iOS implementation with full rich text editor
+  // For iOS, use dynamic import to avoid loading issues
+  return (
+    <IOSRichTextEditor 
+      text={text}
+      onTextChange={handleChange}
+    />
+  );
+};
+
+// Separate component for iOS rich text editor with dynamic imports
+const IOSRichTextEditor: React.FC<{
+  text: string;
+  onTextChange: (text: string) => void;
+}> = ({ text, onTextChange }) => {
+  const editorRef = useRef<any>(null);
+  const [richEditorComponents, setRichEditorComponents] = useState<{
+    RichEditor: any;
+    RichToolbar: any;
+    actions: any;
+  } | null>(null);
+
+  useEffect(() => {
+    // Only load the rich editor on iOS
+    if (Platform.OS === 'ios') {
+      const loadRichEditor = async () => {
+        try {
+          const module = await import('react-native-pell-rich-editor');
+          setRichEditorComponents({
+            RichEditor: module.RichEditor,
+            RichToolbar: module.RichToolbar,
+            actions: module.actions,
+          });
+        } catch (error) {
+          console.warn('Failed to load rich editor:', error);
+        }
+      };
+      loadRichEditor();
+    }
+  }, []);
+
+  // Fallback to simple text input if rich editor is not available
+  if (!richEditorComponents) {
+    return (
+      <View style={styles.container}>
+        <TextInput
+          style={styles.androidInput}
+          multiline
+          value={text}
+          onChangeText={onTextChange}
+          placeholder="Enter course description"
+          textAlignVertical="top"
+        />
+      </View>
+    );
+  }
+
+  const { RichEditor, RichToolbar, actions } = richEditorComponents;
+
   return (
     <View style={styles.container}>
       <RichToolbar
@@ -157,7 +120,7 @@ const RichTextEditorComponent: React.FC<RichTextEditorProps> = ({
         <RichEditor
           ref={editorRef}
           style={styles.richEditor}
-          onChange={handleChange}
+          onChange={onTextChange}
           initialContentHTML={text}
           placeholder="Enter course description"
           initialHeight={100}
@@ -195,38 +158,16 @@ const styles = StyleSheet.create({
     minHeight: 100,
     paddingHorizontal: 8,
   },
-  toolbar: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 8,
-    marginBottom: 2,
-    height: 28,
-  },
-  toolbarRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-evenly',
-    alignItems: 'center',
-    height: '100%',
-  },
-  toolbarButton: {
-    padding: 2,
-    borderRadius: 4,
-    backgroundColor: '#f3f4f6',
-  },
-  toolbarButtonActive: {
-    backgroundColor: '#dbeafe',
-  },
   androidInput: {
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#e5e7eb',
     borderRadius: 8,
-    padding: 6,
+    padding: 12,
     minHeight: 100,
-    maxHeight: 150,
-    textAlignVertical: 'top',
+    maxHeight: 200,
     fontSize: 14,
+    textAlignVertical: 'top',
   }
 });
 

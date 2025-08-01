@@ -171,7 +171,7 @@ export default function CreatePost() {
       for (const media of mediaFiles) {
         const fileExt = media.uri.split('.').pop() || 'jpg';
         const fileName = `${user.id}_${Date.now()}.${fileExt}`;
-        const filePath = `${user.id}/${fileName}`;
+        const filePath = `posts/${user.id}/${fileName}`;
         const contentType = media.type === 'image' ? `image/${fileExt}` : 'application/octet-stream';
 
         try {

@@ -115,19 +115,20 @@ export default function SocialMediaDashboard ()  {
 
   useEffect(() => {
     const fetchPosts = async () => {
-      setLoading(true)
+      setLoading(true);
 
       const { data, error } = await supabase
-        .from('profiles')
-        .select('id, name, profilePicture, occupation')
-        .limit(20);
+        .from('posts')
+        .select('*')
+        .order('created_at', { ascending: false });
+
       if (error) {
-        console.error('Error fetching posts:', error.message)
-        setLoading(false)
-        return
+        console.error('Error fetching posts:', error.message);
+        setLoading(false);
+        return;
       }
 
-      const formattedPosts: any[] = data.map((post: any) => ({
+      const formattedPosts = data.map((post) => ({
         postId: post.id,
         userId: post.user_id,
         user: {
@@ -144,14 +145,14 @@ export default function SocialMediaDashboard ()  {
           shares: post.shares || 0,
           saves: post.saves || 0,
         },
-      }))
+      }));
 
-      setPosts(formattedPosts)
-      setLoading(false)
-    }
+      setPosts(formattedPosts);
+      setLoading(false);
+    };
 
-    fetchPosts()
-  }, [])
+    fetchPosts();
+  }, []);
 
   // Helper to convert ISO time to "time ago"
   const timeSince = (createdAt: string): string => {
@@ -167,6 +168,11 @@ export default function SocialMediaDashboard ()  {
 
   // Add this before the return statement to define 'people' if not already defined
   const people: any[] = [];
+
+  // Handler to remove a post from the UI after deletion
+  const handleDeletePost = (postId) => {
+    setPosts((prevPosts) => prevPosts.filter((post) => post.postId !== postId));
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -270,16 +276,17 @@ export default function SocialMediaDashboard ()  {
                             {/* user posts */}
                             {loading?(<Text style={styles.heading}>Loading posts...</Text>):(
                               posts.map((item) => (
-                              <PostCard
-                              postId={item.postId}
-          
-          userId={item.userId}
-          user={item.user}
-          content={item.content}
-          images={item.images}
-          stats={item.stats}
-        />))
-
+                                <PostCard
+                                  key={item.postId}
+                                  postId={item.postId}
+                                  userId={item.userId}
+                                  user={item.user}
+                                  content={item.content}
+                                  images={item.images}
+                                  stats={item.stats}
+                                  onDelete={handleDeletePost}
+                                />
+                              ))
                             )}
                             
                             
